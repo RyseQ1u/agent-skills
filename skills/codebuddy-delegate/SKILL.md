@@ -1,131 +1,58 @@
 ---
 name: codebuddy-delegate
 description: >-
-  Delegate coding, scripting, documentation, or investigation tasks to the local
-  CodeBuddy CLI (`codebuddy`) with dynamic model routing, reasoning effort,
-  context window control, and permission scoping. Use when the user asks to run,
-  hand off, or execute a task using CodeBuddy CLI.
+  Delegate coding, documentation, scripting, or read-only investigation to the
+  local CodeBuddy CLI. Use when the user requests CodeBuddy, or when SD or PLE
+  selects it to implement, review, or verify a task.
 ---
 
-# CodeBuddy CLI 任务委派规范
+# CodeBuddy CLI 任务委派
 
 > Author: [RyseQ1u](https://github.com/RyseQ1u)
 
-当用户要求通过本机 `codebuddy` CLI 执行任务时，由主 Agent 作为编排者（Orchestrator），按本规范选择模型、思考程度、上下文长度与权限，调用 `codebuddy` 执行，并在完成后独立核验结果。
+## 1. 准备调用
 
-## 1. 可用模型白名单
+- 确认任务授权、执行目录、角色和验收标准。通过宿主执行工具指定工作目录。首次使用或 CLI 版本变化时，用 `codebuddy --version` 和 `codebuddy --help` 核对本机支持的参数和模型 ID。
+- 按 [模型表](references/models.md) 选择可用且能力达标的模型。每次显式传 `--model`。用户指定的模型和档位优先，无法使用时说明具体原因。付费模型或 fallback 须在本次可用预算内。
+- 任务单包含目标、相关文件、工作区约束、验收命令或验收条件。用 `--append-system-prompt` 追加简短角色规则。宿主支持结构化参数时优先使用。长任务单可写到子 Agent 可读的临时文件，传绝对路径。文件应避免落入项目变更或包含凭据。
+- 纯代码和本机验证默认传 `--strict-mcp-config`。需要 MCP 时，优先用 `--strict-mcp-config --mcp-config <file>` 加载任务所需的配置，沿用项目的数据访问规则。
 
-除非用户在当次对话中明确指定其他模型，否则**仅允许**使用以下模型：
+| 难度 | 常见任务 | `--effort` | `--autocompact` | `--max-turns` |
+|---|---|---|---|---:|
+| L1 | 单处文案、简短查找、单条验证命令 | `low` | `100k` | 8 |
+| L2 | 单模块开发、常规修复或评审 | `medium` | `auto` | 20 |
+| L3 | 跨模块开发、疑难排障或复杂评审 | `high` | `auto` | 35 |
 
-| 模型 ID | 定位 | 典型用途 |
-| :--- | :--- | :--- |
-| `hy4-flash` | 免费轻量模型 | 简单修改、文档编辑、常规脚本、快速检索与低成本迭代 |
-| `deepseek-v4.1-flash` | 主力代码/推理模型 | 中高难度编码、复杂脚本、跨文件重构、疑难排障 |
+## 2. 角色和权限
 
-> 后续如有新增可用模型，直接补充到此表即可。
+| 角色 | 调用约束 |
+|---|---|
+| Reviewer / Explorer | 显式传 `--tools "Read,Glob,Grep"`（从工具白名单物理锁死只读），headless `-p` 调用时附带 `-y` 以放行只读工具、避免权限拦截导致空返回。需要 MCP 时仅加载有只读能力约束的服务。需要 Git 差异时由主 Agent 提供指定 diff 或其文件路径。 |
+| Implementer | 根据授权开放读写及验证所需工具。纯文档编辑优先使用 `--tools "Read,Glob,Grep,Edit,Write"`。实现需运行命令时才开放 Bash。仅在宿主授权且 headless 执行确实需要时使用 `-y`。 |
+| Verifier | 只运行任务单里的验证命令。简单补测由主 Agent 直接调用命令即可。如需委派，用独立调用及宿主可表达的命令范围限制。验证可能生成的产物也在任务允许范围内。 |
 
-## 2. 难度分级与参数路由表
+工具白名单只限定可用工具。文件路径和命令范围以宿主授权及任务单为准。默认禁止子 Agent 提交、推送或修改任务范围外的文件。Windows 环境下 CodeBuddy 内置命令工具为 Bash，任务单与角色约束须明确要求直接使用标准 Bash 命令（如 `rm`、`mv`、`cp`、`find`），**禁止从 Bash 内嵌套启动 `powershell`/`pwsh`**（否则会触发 CodeBuddy 自动安全检查拦截）。
 
-根据任务复杂度自动选择档位；**用户显式指定的模型、思考程度或上下文长度永远优先**。
+## 3. 首次调用和续聊
 
-| 难度档位 | 适用场景 | `--model` | `--effort` | `--autocompact` | `--max-turns` |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **L1 极简** | 改文案/注释、单文件微调、简单问答、轻量单次命令 | `hy4-flash` | `minimal` 或 `low` | `100k` 或 `200k` | `8` |
-| **L2 常规** | 单模块功能实现、写/改脚本、补单测、批量改文档、常规 Bug 修复 | 文档/简单脚本用 `hy4-flash`；代码逻辑用 `deepseek-v4.1-flash` | `medium` | `auto`（默认最大） | `20` |
-| **L3 复杂** | 跨模块重构、复杂调试排障、多步骤工程实现、高风险改动 | `deepseek-v4.1-flash` | `high`（极难可升至 `xhigh` / `max`） | `auto`（默认最大，必要时 `1m`） | `35` |
+两者都使用 `-p`，显式传模型、档位、轮次预算、角色约束、工具范围以及 MCP 配置。**输出格式默认不传 `--output-format json`**（使用精简文本输出，避免大体积 JSON 被 Codex 等宿主截断丢失末尾结果）；**仅在需要提取 `session_id` 做多轮 `-r` 续聊时**才附带 `--output-format json`。**续聊只增加 `-r <session-id>`，并替换本轮任务单。** 每次按原角色重传权限参数，避免依赖会话默认值。复审沿用 Reviewer，返工沿用 Implementer。角色、工作目录或授权范围发生变化时开新会话。模型升级可以沿用原角色及会话。
 
-- **上下文原则**：默认使用 `--autocompact auto`（跟随模型最大上下文）；仅在 **L1 极简任务** 时按档位收紧至 `100k`–`200k`。
-- **过载兜底**：可附加 `--fallback-model hy4-flash`（当主选为 `deepseek-v4.1-flash` 时）。
-
-## 3. 权限策略与特殊需求覆盖
-
-- **默认模式**：允许直接修改文件与执行命令，headless 调用时使用 `-y`（预授权工具执行）。
-- **特殊需求覆盖**（根据用户当次说明动态收紧）：
-  - **只读调研 / 代码审查**：使用 `--permission-mode plan` 或 `--tools "Read,Glob,Grep"`，不加 `-y`。
-  - **只修改文档**：使用 `-y --tools "Read,Edit,Write,Glob,Grep"`，并在 prompt 中明确限定只允许修改目标文档路径、禁止改动代码和运行命令。
-  - **只执行脚本 / 命令**：使用 `-y --tools "Bash,Read"`，并在 prompt 中明确限定只运行指定脚本。
-  - **隔离修改（高风险改动）**：增加 `-w`（`--worktree`）在独立 git worktree 中执行。
-- **默认禁止**：除非用户明确要求，在 prompt 中要求 `codebuddy` **不要执行 `git commit` 或 `git push`**。
-
-## 4. 职能预设与动态临时预设（`--append-system-prompt`）
-
-给子 CLI 追加提示词时，遵循**“极简职能约束 + 硬权限收紧”**原则：**永远使用 `--append-system-prompt` 追加**（绝不用 `--system-prompt` 全覆盖，避免破坏内置工具规范），且**禁止写长篇人设背景**（如“你是20年经验架构师”）。
-
-### 4.1 常用内置职能预设
-
-| 预设 | 适用场景 | 建议权限参数 | `--append-system-prompt` 核心规则 |
-| :--- | :--- | :--- | :--- |
-| **Implementer（实现者）** | 编写/修改代码、修 Bug、补单测 | `-y` | 最小改动原则；只改目标范围，不顺手重构无关代码；改完跑验证；禁止 `git commit/push`；最后仅输出改动文件清单与验证结果。 |
-| **Reviewer（审查者）** | 审查 `git diff`、查漏洞与边界条件 | `--permission-mode plan` 或 `--tools "Read,Glob,Grep,Bash"`（不加 `-y`） | 只读审查，禁止修改文件；重点检查边界条件、空值/异常处理、逻辑漏洞与安全风险；按「严重问题 / 一般问题 / PASS or FAIL」输出结构化报告。 |
-| **Explorer（调研者）** | 代码库定位、调用链梳理、日志检索 | `--tools "Read,Glob,Grep"`（不加 `-y`） | 只读调研，禁止修改文件；只返回带文件路径与行号的精简结论，不粘贴大段源码原文。 |
-| **Doc / Script Worker** | 纯改文档或纯执行指定脚本 | 改文档：`-y --tools "Read,Edit,Write,Glob,Grep"`；跑脚本：`-y --tools "Bash,Read"` | 严格限定在目标文档路径或指定脚本内操作，不触碰无关代码；输出执行摘要。 |
-
-### 4.2 自主创建临时预设（推荐按需启用）
-
-当任务有明确专项特征、上述 4 个预设不够贴合时（例如：日志根因定位、接口契约核对、性能瓶颈排查、批量格式迁移、单测修复闭环等），**主 Agent 应根据当前任务自主生成一份临时职能预设**，随本次调用通过 `--append-system-prompt` 注入。
-
-临时预设编写规范（严格控制在 3–5 行以内）：
-1. **核心职责**：一句话界定本次子智能体唯一要解决的问题。
-2. **硬边界**：明确允许和禁止触碰的文件、命令或行为（并同步用 `--tools` / `--permission-mode` 锁定）。
-3. **验证动作**：明确完成前必须执行的检查（如跑指定测试、校验语法、对比输出）。
-4. **输出协议**：规定返回给主 Agent 的精简格式（避免返回冗长过程日志）。
-
-## 5. 省额度与启动优化
-
-1. **合并任务与会话复用**：
-   - 同一模块的多项相关改动尽量合并为一次任务单下发，减少反复冷启动开销。
-   - 同一任务的追问、补充修改或报错修复，优先用上次返回的 `session_id` 执行 `codebuddy -r <session_id>` 续聊，以复用上下文缓存。
-2. **按需跳过 MCP 加载**：
-   - 纯代码、文档、脚本类任务（不需要 MCP 工具时），默认附加 `--strict-mcp-config`，避免加载多余的 MCP 工具定义，降低基础输入 token。
-   - 若任务明确需要调用本机 MCP 服务，则移除 `--strict-mcp-config`。
-
-## 6. 执行流程
-
-### Step 1：评估并确认路由
-在调用前先确定：目标工作目录、难度档位（L1/L2/L3）、`--model`、`--effort`、`--autocompact`、权限参数，以及选用内置职能预设还是临时构造专属预设。
-
-### Step 2：构造自包含任务单（Prompt）
-`codebuddy` 无法读取当前对话上下文，因此传给 `-p` 的指令必须自包含：
-1. **明确目标**：要完成什么。
-2. **范围与约束**：目标文件/目录、特殊限制（如“只改文档”“不自动 commit”）。
-3. **验收标准**：完成后需要输出修改摘要和验证结果。
-
-> **Shell 转义提示**：prompt 或 `--append-system-prompt` 包含换行/引号时，Windows 下优先使用 PowerShell here-string（`@' ... '@`）变量传递，Linux/macOS 下使用单引号 heredoc，避免引号转义出错。
-
-### Step 3：调用 `codebuddy` CLI
-- `codebuddy` 需要读取本地配置目录 `~/.codebuddy` 并访问模型网络接口；在沙箱环境中调用时需允许访问本地配置与网络。
-- 先切到目标项目目录再调用。
-
-标准调用模板（PowerShell）：
+以下两个命令展示同一 Reviewer 的首次调用与续聊参数。实际使用时替换模型、任务和会话值。宿主的终端审批规则由宿主配置决定。
 
 ```powershell
-Set-Location "<目标项目目录>"
-$rolePrompt = @'
-职责：按最小改动原则实现目标功能并完成验证。
-边界：仅修改任务指定范围，禁止顺手重构无关代码，禁止 git commit/push。
-输出：完成后仅汇报改动文件清单、核心变更点与验证命令结果。
-'@
-$prompt = @'
-<自包含任务描述与约束>
-'@
-$prompt | codebuddy -p `
-  --model deepseek-v4.1-flash `
-  --fallback-model hy4-flash `
-  --effort medium `
-  --autocompact auto `
-  --max-turns 20 `
-  --strict-mcp-config `
-  --append-system-prompt $rolePrompt `
-  -y `
-  --output-format json
+codebuddy -p "结合指定文件评审方案，返回审核结论和文件行号。" --model hy4flash-free --effort medium --autocompact auto --max-turns 20 --tools "Read,Glob,Grep" --strict-mcp-config --append-system-prompt "只读审核。返回任务要求的结论与证据。" -y
+codebuddy -r "<session-id>" -p "对照新版方案复审上轮问题。" --model hy4flash-free --effort medium --autocompact auto --max-turns 20 --tools "Read,Glob,Grep" --strict-mcp-config --append-system-prompt "只读审核。返回任务要求的结论与证据。" -y
 ```
-> 若任务需要调用 MCP 服务，去掉 `--strict-mcp-config`。
 
-### Step 4：解析结果、续聊与独立核验
-1. 从返回的 JSON 数组中提取最后一条 `"type": "result"` 对象，检查 `is_error`、`result` 与 `session_id`。
-2. 如需在同一上下文继续修正或追问，使用返回的 `session_id` 续聊：
-   ```powershell
-   codebuddy -r <session_id> -p "<补充要求>" --model <model> --effort <effort> -y --output-format json
-   ```
-3. 如低档模型未解决问题，升级到更高档模型或更高 `--effort` 重试。
-4. **独立核验**：涉及文件修改时，主 Agent 应检查 `git status` / `git diff` 或直接抽查关键改动文件与测试结果，确认无误后再向用户汇报（汇报中附上本次使用的模型、思考档位、职能预设与关键变更）。
+## 4. 会话目录写入被沙箱拦截
+
+1. 错误明确指向 CodeBuddy 会话目录写入被宿主沙箱拦截时，经宿主审批机制申请**仅本条 CodeBuddy 命令**在沙箱外运行。Codex 用 `sandbox_permissions: "require_escalated"`，审批理由说明此命令需要写会话记录以便续聊。沿用原命令、工作目录和角色权限，审批范围限本次调用。
+2. 获批后执行该调用。Reviewer 初审和复审均保留 `--tools "Read,Glob,Grep"` 与 `-y`（只读由工具白名单保证），并沿用原有只读 MCP 限制。后续调用仍按宿主权限执行，遇到同类拦截再按该调用申请。
+3. 审批未决时等待。审批被拒或宿主无法发起审批时，暂停工作流，报告受阻阶段及原因。保留已有进度，禁止用不落盘模式、普通重试或切换子 Agent 绕过审批。收到后续授权后从受阻步骤继续。
+
+## 5. 判断结果与恢复
+
+1. 记录进程退出码，分别保留标准输出和错误输出。默认纯文本输出直接读取结论；仅当启用 `--output-format json` 时解析最终结果对象（若当前 CLI 返回 JSON 数组，则从中取最后一个 `type: result`）。没有可识别结果、进程失败或 `is_error: true` 时视为调用异常。进程退出码为零仍须检查结果和任务证据。
+2. 评审按调用方给出的结论格式返回。执行和验证任务返回 `DONE`、`NEEDS_CONTEXT` 或 `BLOCKED`。同时提供实际工作目录、改动路径、验证命令和各自结果（通过、失败或未运行），附最短必要证据。调用成功但证据缺失时，保留验证状态为未确认。
+3. `NEEDS_CONTEXT` 时补足必要信息。调用中断或 `BLOCKED` 时先检查已产生的改动及验证证据，再决定续聊、补测或报告阻塞。会话 ID 缺失或已失效时，在确认现场后用原角色开新会话，传入剩余任务。对因模型能力不足而返工的任务按模型表升级。登录、权限、CLI 参数或网络异常按具体原因处理。
+4. 主 Agent 依据调用方工作流，以实际目录的改动和验证证据为准。最终说明实际使用的模型、任务状态和未验证事项。

@@ -1,0 +1,24 @@
+# 更新日志
+
+本项目的所有重要变更均记录于此。
+
+## [未发布]
+
+### 新增
+- 新增 `PLE`（Plan → Review → Execute）全自动多智能体协作开发 Skill（`skills/PLE/SKILL.md`），支持 `/PLE` 直接触发：主 Agent 出方案 → 子智能体只读盲审与修订循环（最多 2 轮）→ 子智能体执行 → 主 Agent 独立验收与返工闭环（最多 2 轮）→ 汇总交付报告。
+- 新增 `SD`（Sub Do）极速直通委派 Skill（`skills/SD/SKILL.md`），支持 `/SD` 直接触发：跳过主 Agent 预研与方案审核循环，直接委派子智能体端到端完成定位、修改与验证，主 Agent 仅做 `git status` + `git diff --stat` 极简验收，最大化节省主 Agent Token。
+- 新增统一模型性能与消耗参考表（`skills/codebuddy-delegate/references/models.md`），集中维护模型状态、成本/限时免费有效期、能力评级与失败升级链路，并内置智能选型决策规则。
+
+### 变更
+- **`codebuddy-delegate`**：
+  - 将模型白名单解耦至 `references/models.md`，明确当前默认首选 `hy4-flash`（限时免费至 `2026-11-30`），并要求每次调用显式传入 `--model`。
+  - 优化 CLI 调用模板为**单条直调形态**（直接以 `codebuddy -p` 开头，移除前置 `Set-Location`、`$变量` 展开与管道 `|`，超长方案先落盘再读取），以支持终端 **始终允许（Always Allow）** 按前缀记住、避免反复弹窗确认。
+- **`PLE`**：
+  - Phase 2/3/4 对接 `codebuddy-delegate` 与 `references/models.md` 动态选型。
+  - Phase 4 验收阶段优化为省 Token 补测/补全策略：漏跑验证命令或遗漏修改点优先委派子智能体补全/补跑。
+- **`README.md`**：更新收录列表、全量安装命令及各 Skill 自定义说明。
+
+## [0.1.0] - 初始版本
+
+### 新增
+- 初始化 `agent-skills` 仓库与 `codebuddy-delegate` Skill（支持难度分级路由、权限策略、内置/临时职能预设与省额度优化）。
