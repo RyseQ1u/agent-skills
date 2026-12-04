@@ -11,7 +11,7 @@ description: >-
 
 > Author: [RyseQ1u](https://github.com/RyseQ1u)
 
-适合跨模块或需要审查与独立验收的开发任务。主 Agent 负责方案、审核结论核对和最终验收，子 Agent 按角色执行。默认使用 [codebuddy-delegate](../codebuddy-delegate/SKILL.md)。用户指定其他子 Agent，或只指定 PLE 且 CodeBuddy 不可用时，可使用具备等效权限的子 Agent，并报告实际使用者。
+适合跨模块或需要审查与独立验收的开发任务。主 Agent 负责方案、审核结论核对和最终验收，子 Agent 按角色执行。默认使用 [codebuddy-delegate](../codebuddy-delegate/SKILL.md)。**禁止自动调用或回退到宿主本地/内置子 Agent**：仅当用户明确指定，或 CodeBuddy 不可用/受阻且**经用户明确确认后**，才可使用其他具备等效权限的子 Agent 并报告实际使用者；未获确认前应暂停并询问用户。
 
 方案审核最多两次，包含初审。实现后最多两轮返工。通过审核后在授权范围内继续执行。不可逆操作和任务范围变化按原有授权处理。
 
