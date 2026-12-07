@@ -14,7 +14,7 @@ description: >-
 
 - 确认任务授权、执行目录、角色和验收标准。通过宿主执行工具指定工作目录。首次使用或 CLI 版本变化时，用 `codebuddy --version` 和 `codebuddy --help` 核对本机支持的参数和模型 ID。
 - 按 [模型表](references/models.md) 选择可用且能力达标的模型。每次显式传 `--model`。用户指定的模型和档位优先，无法使用时说明具体原因。付费模型或 fallback 须在本次可用预算内。
-- 任务单包含目标、精确的目标文件路径（主 Agent 派发前尽量先用 `rg` 预定位并写明目录边界，例如纯前端任务禁止读取后端目录）、工作区约束、定向验收命令或验收条件。跨模块大任务拆分为聚焦单模块/少量文件（约 5~10 个文件以内）的独立任务单，避免单会话连续 `-r` 过多轮次导致上下文膨胀或触发频率限制。用 `--append-system-prompt` 追加简短角色规则。宿主支持结构化参数时优先使用。长任务单可写到子 Agent 可读的临时文件，传绝对路径。文件应避免落入项目变更或包含凭据。
+- 任务单包含目标、精确的目标文件路径（主 Agent 派发前尽量先用 `rg` 预定位并写明目录边界，例如纯前端任务禁止读取后端目录）、工作区约束、定向验收命令或验收条件。跨模块大任务拆分为聚焦单模块/少量文件（约 5~10 个文件以内）的独立任务单，避免单会话连续 `-r` 过多轮次导致上下文膨胀或触发频率限制。用 `--append-system-prompt` 追加简短角色规则。宿主支持结构化参数时优先使用。**长任务单或包含代码片段、引号（如 HTML 属性）、换行的内容，必须写入子 Agent 可读的临时文件**，`-p` 只传简短纯文本路径提示（禁止在 PowerShell 下把带引号的长文本直接内联到 `-p "..."`，以免破坏引号解析吞掉后续 `--model` 等参数）。文件应避免落入项目变更或包含凭据。
 - 纯代码和本机验证默认传 `--strict-mcp-config`。需要 MCP 时，优先用 `--strict-mcp-config --mcp-config <file>` 加载任务所需的配置，沿用项目的数据访问规则。
 
 | 难度 | 常见任务 | `--effort` | `--autocompact` | `--max-turns` |
@@ -35,13 +35,13 @@ description: >-
 
 ## 3. 首次调用和续聊
 
-两者都使用 `-p`，显式传模型、档位、轮次预算、角色约束、工具范围以及 MCP 配置。**输出格式默认不传 `--output-format json`**（使用精简文本输出，避免大体积 JSON 被 Codex 等宿主截断丢失末尾结果）；**仅在需要提取 `session_id` 做多轮 `-r` 续聊时**才附带 `--output-format json`。**续聊只增加 `-r <session-id>`，并替换本轮任务单。** 每次按原角色重传权限参数，避免依赖会话默认值。复审沿用 Reviewer，返工沿用 Implementer。角色、工作目录或授权范围发生变化时开新会话。模型升级可以沿用原角色及会话。
+两者都使用 `-p`，**并将 `--model`、档位、轮次预算、角色约束、工具范围、MCP 配置及 `-y` 等 CLI 参数放在 `-p` 之前**（避免 `-p` 文本异常时吞掉模型参数导致回退到默认免费模型）。显式传模型、档位、轮次预算、角色约束、工具范围以及 MCP 配置。**输出格式默认不传 `--output-format json`**（使用精简文本输出，避免大体积 JSON 被 Codex 等宿主截断丢失末尾结果）；**仅在需要提取 `session_id` 做多轮 `-r` 续聊时**才附带 `--output-format json`。**续聊只增加 `-r <session-id>`，并替换本轮任务单。** 每次按原角色重传权限参数，避免依赖会话默认值。复审沿用 Reviewer，返工沿用 Implementer。角色、工作目录或授权范围发生变化时开新会话。模型升级可以沿用原角色及会话。
 
 以下两个命令展示同一 Reviewer 的首次调用与续聊参数。实际使用时替换模型、任务和会话值。宿主的终端审批规则由宿主配置决定。
 
 ```powershell
-codebuddy -p "结合指定文件评审方案，返回审核结论和文件行号。" --model deepseek-v4.1-flash --effort medium --autocompact auto --max-turns 20 --tools "Read,Glob,Grep" --strict-mcp-config --append-system-prompt "只读审核。返回任务要求的结论与证据。" -y
-codebuddy -r "<session-id>" -p "对照新版方案复审上轮问题。" --model deepseek-v4.1-flash --effort medium --autocompact auto --max-turns 20 --tools "Read,Glob,Grep" --strict-mcp-config --append-system-prompt "只读审核。返回任务要求的结论与证据。" -y
+codebuddy --model deepseek-v4.1-flash --effort medium --autocompact auto --max-turns 20 --tools "Read,Glob,Grep" --strict-mcp-config --append-system-prompt "只读审核。返回任务要求的结论与证据。" -y -p "结合指定文件评审方案，返回审核结论和文件行号。"
+codebuddy -r "<session-id>" --model deepseek-v4.1-flash --effort medium --autocompact auto --max-turns 20 --tools "Read,Glob,Grep" --strict-mcp-config --append-system-prompt "只读审核。返回任务要求的结论与证据。" -y -p "对照新版方案复审上轮问题。"
 ```
 
 ## 4. 会话目录写入与本地代理被沙箱拦截
