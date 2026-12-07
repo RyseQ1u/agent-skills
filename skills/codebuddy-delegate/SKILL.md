@@ -40,8 +40,8 @@ description: >-
 以下两个命令展示同一 Reviewer 的首次调用与续聊参数。实际使用时替换模型、任务和会话值。宿主的终端审批规则由宿主配置决定。
 
 ```powershell
-codebuddy -p "结合指定文件评审方案，返回审核结论和文件行号。" --model hy4flash-free --effort medium --autocompact auto --max-turns 20 --tools "Read,Glob,Grep" --strict-mcp-config --append-system-prompt "只读审核。返回任务要求的结论与证据。" -y
-codebuddy -r "<session-id>" -p "对照新版方案复审上轮问题。" --model hy4flash-free --effort medium --autocompact auto --max-turns 20 --tools "Read,Glob,Grep" --strict-mcp-config --append-system-prompt "只读审核。返回任务要求的结论与证据。" -y
+codebuddy -p "结合指定文件评审方案，返回审核结论和文件行号。" --model deepseek-v4.1-flash --effort medium --autocompact auto --max-turns 20 --tools "Read,Glob,Grep" --strict-mcp-config --append-system-prompt "只读审核。返回任务要求的结论与证据。" -y
+codebuddy -r "<session-id>" -p "对照新版方案复审上轮问题。" --model deepseek-v4.1-flash --effort medium --autocompact auto --max-turns 20 --tools "Read,Glob,Grep" --strict-mcp-config --append-system-prompt "只读审核。返回任务要求的结论与证据。" -y
 ```
 
 ## 4. 会话目录写入与本地代理被沙箱拦截
