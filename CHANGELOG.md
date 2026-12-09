@@ -5,11 +5,16 @@
 ## [未发布]
 
 ### 新增
+- 新增 `PV`（Plan & Verify）计划与独立验收 Skill（`skills/PV/SKILL.md`），支持 `/PV` 出可执行 `plan.md` 与交接指令交给交互式 CodeBuddy 执行，完成后经 `/PV 验收` 核对 diff、独立验证并在需要时生成返工提示，避免 headless `-p` 模式黑盒截断。
 - 新增 `PLE`（Plan → Review → Execute）全自动多智能体协作开发 Skill（`skills/PLE/SKILL.md`），支持 `/PLE` 直接触发：主 Agent 出方案 → 子智能体只读盲审与修订循环（最多 2 轮）→ 子智能体执行 → 主 Agent 独立验收与返工闭环（最多 2 轮）→ 汇总交付报告。
 - 新增 `SD`（Sub Do）极速直通委派 Skill（`skills/SD/SKILL.md`），支持 `/SD` 直接触发：跳过主 Agent 预研与方案审核循环，直接委派子智能体端到端完成定位、修改与验证，主 Agent 仅做 `git status` + `git diff --stat` 极简验收，最大化节省主 Agent Token。
 - 新增统一模型性能与消耗参考表（`skills/codebuddy-delegate/references/models.md`），集中维护模型状态、成本/限时免费有效期、能力评级与失败升级链路，并内置智能选型决策规则。
 
 ### 变更
+- **`codebuddy-delegate` / `SD`**：大幅精简自动委派规则并修复实测问题：
+  - 放宽实现轮次：常规及多文件实现直接给 `--max-turns 50`，不再按 L1/L2/L3 抠轮次；Implementer 默认不传 `--tools`（使用完整内置工具），避免误伤内部能力。
+  - 修复临时 MCP 工具加载：数据库 Explorer 的 `--tools` 改为 `"Read,ToolSearch,DeferExecuteTool"`（适配 CodeBuddy CLI 延迟加载 MCP 机制，不再因把 `mcp__...` 写入 `--tools` 而裁掉 `ToolSearch`/`DeferExecuteTool`）。
+  - 补充防摸底发散与脚本缺包兜底：任务单写明参考文件精确路径、禁止顺手改未指定文档、脚本任务注明项目虚拟环境解释器与标准库兜底（如缺 `openpyxl` 用 `zipfile + xml.etree.ElementTree`），遇 `ModuleNotFoundError` 优先 `-r` 续聊切环境而非直接中断。
 - **`codebuddy-delegate` / `SD`**：针对 `Max turns (N) exceeded` 截断无报告问题优化委派与恢复规范：
   - 任务单层面：只读任务限定 `1~2` 个问题与 `rg` 预定位目录/行号边界（禁止越界扩展），新增按工具调用次数触发的收尾条款（常规查询约 `15` 次、L3 跨链路分析约 `25` 次或读完所列文件即输出报告），要求多个 `Read`/`Grep` 同轮并行、同文件修改合并或大改整体 `Write`、批量命令合并且验证仅跑一条定向命令。
   - 参数层面：明确 `--max-turns 8~15` 仅适用于单一问题定向查询；跨链路只读分析与多文件实现加验证直接按 L3 给 `30~35` 轮。

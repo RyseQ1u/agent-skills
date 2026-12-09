@@ -6,6 +6,7 @@
 
 | 需求 | 对话示例 |
 | --- | --- |
+| 高级 Agent 出计划，交互式 CodeBuddy 执行后再回验收 | `/PV 实现财务科目编码配置接口`（执行完后发 `/PV 验收`） |
 | 小改动，直接派发并自测 | `/SD 修复清空筛选后页码未重置的问题，并跑相关测试` |
 | 只读查库或读大量本地文件，只要结论 | `/SD 通过数据库 MCP 统计近 7 天各状态订单数，返回 SQL 与结果` |
 | 跨模块改动，需要先审方案再实施 | `/PLE 修改项目列表的筛选接口，先审方案，再执行并独立验收` |
@@ -18,6 +19,7 @@
 
 | Skill | 工作方式 |
 | --- | --- |
+| [PV](./skills/PV/SKILL.md) | 半自动协作：高级 Agent 调研并落盘可执行 `plan.md` 与交接指令，由用户交给交互式 CodeBuddy 执行（无 headless `-p` 截断摩擦），完成后回到高级 Agent 核对 diff、独立验证并在有缺口时输出返工提示。 |
 | [SD](./skills/SD/SKILL.md) | 变更模式：记录轻量 Git 基线，直接交给子 Agent 实现与验证，再核对可归属的改动和验证结果。已有变更重叠时只查看相关文件。最多补救一次。查询模式：经只读 MCP 查数据库或读取、汇总本地文件，子 Agent 只返回结论与证据，主 Agent 抽查并确认无写入。 |
 | [PLE](./skills/PLE/SKILL.md) | 主 Agent 规划、子 Agent 只读审核、独立会话执行、主 Agent 验收。最多两次审核、两轮返工。检查点记录实际目录及每项验收结果，可从未完成阶段继续。 |
 | [codebuddy-delegate](./skills/codebuddy-delegate/SKILL.md) | 统一 CodeBuddy 的模型选择、角色权限、首次调用、续聊和结果判定。复审沿用只读权限。可用模型见 [模型表](./skills/codebuddy-delegate/references/models.md)。 |
