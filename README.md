@@ -7,6 +7,7 @@
 | 需求 | 对话示例 |
 | --- | --- |
 | 小改动，直接派发并自测 | `/SD 修复清空筛选后页码未重置的问题，并跑相关测试` |
+| 只读查库或读大量本地文件，只要结论 | `/SD 通过数据库 MCP 统计近 7 天各状态订单数，返回 SQL 与结果` |
 | 跨模块改动，需要先审方案再实施 | `/PLE 修改项目列表的筛选接口，先审方案，再执行并独立验收` |
 | 指定 CodeBuddy 做一项任务 | `用 CodeBuddy 只读排查这段日志，返回原因和代码位置` |
 | 继续未完成的 PLE | `继续 PLE，检查点是 <checkpoint.md 的绝对路径>` |
@@ -17,7 +18,7 @@
 
 | Skill | 工作方式 |
 | --- | --- |
-| [SD](./skills/SD/SKILL.md) | 记录轻量 Git 基线，直接交给子 Agent 实现与验证，再核对可归属的改动和验证结果。已有变更重叠时只查看相关文件。最多补救一次。 |
+| [SD](./skills/SD/SKILL.md) | 变更模式：记录轻量 Git 基线，直接交给子 Agent 实现与验证，再核对可归属的改动和验证结果。已有变更重叠时只查看相关文件。最多补救一次。查询模式：经只读 MCP 查数据库或读取、汇总本地文件，子 Agent 只返回结论与证据，主 Agent 抽查并确认无写入。 |
 | [PLE](./skills/PLE/SKILL.md) | 主 Agent 规划、子 Agent 只读审核、独立会话执行、主 Agent 验收。最多两次审核、两轮返工。检查点记录实际目录及每项验收结果，可从未完成阶段继续。 |
 | [codebuddy-delegate](./skills/codebuddy-delegate/SKILL.md) | 统一 CodeBuddy 的模型选择、角色权限、首次调用、续聊和结果判定。复审沿用只读权限。可用模型见 [模型表](./skills/codebuddy-delegate/references/models.md)。 |
 
@@ -44,6 +45,18 @@ cp -r ./agent-skills/skills/* ~/.gemini/config/skills/
 ### 单项目安装
 
 将技能目录复制到目标项目的 `.agents/skills/`。使用 CodeBuddy 后端时，一并安装 `codebuddy-delegate`。先运行 `codebuddy --version` 和 `codebuddy --help` 检查安装与版本，并确认账户已登录、模型可用。`SD` 和 `PLE` 默认使用 CodeBuddy，也可在请求中指定其他具备等效权限的子 Agent。
+
+## 启用数据库查询（SD 查询模式）
+
+前提：本机已配置**只读**数据库 MCP 服务（只读账号或仅暴露查询工具），且 CodeBuddy 可通过 `--mcp-config` 加载。Skill 本身不含任何服务名或路径，建议把以下内容固化为个人全局规则或记忆（如 Antigravity 的 `/learn`），让 Agent 每次对话都能直接取得配置并自动走 SD：
+
+```markdown
+需要查询数据库时，按 SD 查询模式委派子 Agent 执行，主 Agent 不直接执行 SQL（单条简单查询除外）。
+数据库配置：
+- <库名>：MCP 配置文件 <只读DB配置路径>，服务名 <db-server>，查询工具 mcp__<db-server>__<query-tool>，环境 <开发/测试/生产>
+```
+
+凭据只保留在 MCP 配置文件中，不要写进规则或记忆。
 
 ## PLE 中断恢复
 

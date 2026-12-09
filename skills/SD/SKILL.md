@@ -1,16 +1,27 @@
 ---
 name: SD
 description: >-
-  Directly delegate a clear, bounded change to a subagent for implementation and
-  verification. Use for /SD or when the user asks to hand off a change directly
-  without a planning or review loop.
+  Directly delegate a clear, bounded task to a subagent. Use for /SD, when the
+  user asks to hand off a change without a planning or review loop, or when the
+  agent needs to query a database through MCP or read, search, or summarize
+  local files (logs, configs, data files, large code areas) whose raw output
+  would bloat the main context.
 ---
 
 # SD（Sub Do）快速委派
 
 > Author: [RyseQ1u](https://github.com/RyseQ1u)
 
-适合范围明确的小改动。主 Agent 做轻量工作区检查和验收，子 Agent 自行定位、实现与验证。
+适合范围明确的小改动，以及只读的数据库查询、本地文件读取与检索。主 Agent 做轻量工作区检查和验收，子 Agent 自行定位、执行与验证。
+
+## 0. 模式判定
+
+| 模式 | 适用 | 流程 |
+|---|---|---|
+| 变更模式 | 修改代码、文档、配置 | 第 1~3 节 |
+| 查询模式 | 通过 MCP 查询数据库；读取、检索或汇总本地文件、日志、数据 | 第 4 节 |
+
+查询模式仅在委派收益明显时使用：需读取多个或大体积文件、连续多条或探索性查询、原始结果冗长而主 Agent 只需结论。单个小文件或单条简单查询由主 Agent 直接完成。任务同时含查询与修改时按变更模式执行。
 
 ## 1. 记录基线并派发
 
@@ -27,3 +38,13 @@ description: >-
 ## 3. 交付
 
 简述结果、实际使用的子 Agent、可归属的改动，以及验证命令和结果。存在归属未确认、未运行或失败的验证时，明确指出。
+
+## 4. 查询模式
+
+1. **派发前**：在执行目录记录 `git status --porcelain=v1 --untracked-files=all`，用于事后确认无写入，无需哈希快照。任务单写明：待回答的问题、数据源（文件路径与目录边界，或 MCP 服务名与库/表范围）、禁止访问的范围、返回格式。任务单不得包含凭据。
+2. **确定数据库连接参数**：本 Skill 不固定 MCP 服务名、查询工具名和配置路径，主 Agent 直接使用当前上下文中已知的数据库配置（用户在本次请求中指定的，或宿主已加载的全局规则/记忆中的配置），用于组装子 Agent 调用参数（`--mcp-config`、`--tools`），并将目标库/表范围与环境写入任务单。存在多个候选库时先按用户指定的库名或环境选择，仍不明确则询问用户。上下文中没有可用配置时暂停并询问用户，禁止猜测，并建议用户将配置固化为全局规则或记忆（如 `/learn`）。凭据只保留在 MCP 配置文件中，禁止写入任务单、规则或记忆。
+3. **子 Agent 与权限**：按 [codebuddy-delegate](../codebuddy-delegate/SKILL.md) 以 Explorer 角色派发。读文件仅开放只读工具；查数据库仅加载任务指定的只读 MCP 服务，不开放 Bash。回退规则与第 1 节相同：**禁止自动调用或回退到宿主本地/内置子 Agent**，CodeBuddy 不可用或受阻时先向用户说明并获得明确确认。
+4. **数据库规则**：只经指定的只读 MCP 服务查询；仅允许 `SELECT`、`EXPLAIN` 等只读语句，禁止 DDL/DML；查询必须带 `LIMIT`（聚合统计除外）；涉及生产库须先经用户确认；敏感字段（手机号、证件号、密钥等）脱敏返回。
+5. **返回格式**：状态 `DONE`、`NEEDS_CONTEXT` 或 `BLOCKED`；结论摘要；证据（文件为 `路径:行号`，数据库为实际执行的 SQL 与返回行数）；明细最多 20 行，其余给统计。
+6. **验收**：复查 `git status`，确认与派发前一致；主 Agent 抽查 1~2 处关键证据（回读引用行，或经同一 MCP 重跑一条低成本查询，如 `count`）。证据缺失或抽查不符时最多补救一次，仍不符则标为未确认。
+7. **交付**：给出结论、证据、执行过的查询及实际使用的子 Agent 和模型，不贴大段原始数据。存在未确认结论时明确指出。

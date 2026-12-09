@@ -10,6 +10,8 @@
 - 新增统一模型性能与消耗参考表（`skills/codebuddy-delegate/references/models.md`），集中维护模型状态、成本/限时免费有效期、能力评级与失败升级链路，并内置智能选型决策规则。
 
 ### 变更
+- **`SD`**：新增查询模式，支持经只读 MCP 查询数据库及读取、汇总本地文件；子 Agent 返回结论与证据（SQL/行数、`路径:行号`），主 Agent 通过 `git status` 确认无写入并抽查证据。回退规则不变，改派宿主内置子 Agent 前须经用户确认。数据库连接参数不固定，由主 Agent 从当前上下文（用户指定或全局规则/记忆）取得，缺失时询问用户。
+- **`codebuddy-delegate`**：新增数据库 Explorer 角色（仅加载只读 MCP、不开放 Bash）、只读 MCP 配置示例与调用示例，以及只读查询的轮次预算和返回格式。
 - **`codebuddy-delegate`**：
   - 将模型白名单解耦至 `references/models.md`，明确当前默认首选 `hy4-flash`（限时免费至 `2026-11-30`），并要求每次调用显式传入 `--model`。
   - 优化 CLI 调用模板为**单条直调形态**（直接以 `codebuddy -p` 开头，移除前置 `Set-Location`、`$变量` 展开与管道 `|`，超长方案先落盘再读取），以支持终端 **始终允许（Always Allow）** 按前缀记住、避免反复弹窗确认。
