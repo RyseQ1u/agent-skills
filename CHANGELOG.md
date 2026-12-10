@@ -5,7 +5,9 @@
 ## [未发布]
 
 ### 新增
-- 新增 `PV`（Plan & Verify）计划与独立验收 Skill（`skills/PV/SKILL.md`），支持 `/PV` 出可执行 `plan.md` 与交接指令交给交互式 CodeBuddy 执行，完成后经 `/PV 验收` 核对 diff、独立验证并在需要时生成返工提示，避免 headless `-p` 模式黑盒截断。
+- 将原 `PV` 拆分为两个单一职责 Skill，彻底消除“只出计划”与“直接执行/验收”的触发歧义：
+  - `PP`（Plan & Prompt，`skills/PP/SKILL.md`）：严格只读规划，仅落盘自包含 `plan.md` 并输出给交互式 CodeBuddy 的启动指令，严禁修改任何业务仓库文件或调用 `codebuddy -p`。
+  - `VR`（Verify & Rework，`skills/VR/SKILL.md`）：与 `PP` 配套的独立验收 Skill，对照 `plan.md` 与基线核对 diff、运行定向验证，有缺陷时输出精简返工提示词。
 - 新增 `PLE`（Plan → Review → Execute）全自动多智能体协作开发 Skill（`skills/PLE/SKILL.md`），支持 `/PLE` 直接触发：主 Agent 出方案 → 子智能体只读盲审与修订循环（最多 2 轮）→ 子智能体执行 → 主 Agent 独立验收与返工闭环（最多 2 轮）→ 汇总交付报告。
 - 新增 `SD`（Sub Do）极速直通委派 Skill（`skills/SD/SKILL.md`），支持 `/SD` 直接触发：跳过主 Agent 预研与方案审核循环，直接委派子智能体端到端完成定位、修改与验证，主 Agent 仅做 `git status` + `git diff --stat` 极简验收，最大化节省主 Agent Token。
 - 新增统一模型性能与消耗参考表（`skills/codebuddy-delegate/references/models.md`），集中维护模型状态、成本/限时免费有效期、能力评级与失败升级链路，并内置智能选型决策规则。
