@@ -4,6 +4,8 @@
 
 ## 快速开始
 
+### Antigravity（斜杠命令）
+
 | 需求 | 对话示例 |
 | --- | --- |
 | 高级 Agent 只读出计划，交给交互式 CodeBuddy 执行 | `/PP 实现财务科目编码配置接口`（只落盘 `plan.md` 与启动指令，不改代码） |
@@ -14,7 +16,43 @@
 | 指定 CodeBuddy 做一项任务 | `用 CodeBuddy 只读排查这段日志，返回原因和代码位置` |
 | 继续未完成的 PLE | `继续 PLE，检查点是 <checkpoint.md 的绝对路径>` |
 
+### Codex CLI（`$技能名` 调用或 `/skills` 查看）
+
+| 需求 | 对话示例 |
+| --- | --- |
+| 直接委派小改动 | `$SD 修复清空筛选后页码未重置的问题，并跑相关测试` |
+| 完整规划、审核、执行与验收 | `$PLE 修改项目列表的筛选接口，先审方案，再执行并独立验收` |
+| 只出计划 | `$PP 实现财务科目编码配置接口`（只落盘 `plan.md` 与启动指令） |
+| 执行后独立验收 | `$VR <plan.md 绝对路径>` |
+| 实际 CLI 委派规则 | `$codebuddy-delegate 用 CodeBuddy 只读排查这段日志，返回原因和代码位置` |
+| 查看当前可用技能 | `/skills` |
+
+**版本注意**：Codex CLI 0.176.0 起默认省略初始技能描述（`omit_skill_descriptions`），`$SD`、`$PLE`、`$PP`、`$VR`、`$codebuddy-delegate` 这类缩写可能影响自然匹配；若未触发，先用 `/skills` 确认技能已加载，或用完整技能名/AGENTS.md 路由显式指定。
+
 如果宿主没有注册原生斜杠命令，可直接用自然语言要求“按 SD 直接委派”或“按 PLE 审核方案并执行”。普通代码分析可以直接描述问题，需要 CodeBuddy 委派时再明确指定。
+
+### 兼容性检查（只读）
+
+`scripts/check-codebuddy.ps1` 只读取本机 `codebuddy --version`、`--help`、仓库示例与模型表，不执行示例、不安装依赖、不连接数据库：
+
+```powershell
+powershell.exe -NoProfile -File .\scripts\check-codebuddy.ps1 -SelfTest
+pwsh -NoProfile -File ./scripts/check-codebuddy.ps1
+pwsh -NoProfile -File ./scripts/check-codebuddy.ps1 -HelpFile <帮助样本> -VersionFile <版本样本>
+```
+
+退出码：`0` 必需项通过（可选项缺失仅警告），`1` 明确不兼容，`2` 检查无法完成（帮助或版本为空/格式非法、CLI 失败、样本读取失败）。`-HelpFile` 与 `-VersionFile` 必须成对提供，离线样本模式不启动 CLI；`-SelfTest` 在内存中覆盖正常、缺必需项、缺可选项及目标警告、模型不在明确列表、帮助无模型清单、`--tools-extra` 误当 `--tools`、仅说明文字引用 `--mcp-config`、Reviewer 开放 `Bash,Write` 且无严格 MCP 隔离、同时或完全缺少会话参数、版本为空/非法/含敏感文本、CLI 失败。错误输出已脱敏，不回显异常样本、凭据或完整堆栈；未知权限与价格只标未知，不误报不兼容。
+
+### 成本统计（按需）
+
+默认保持 `--output-format text` 纯文本；仅在用户明确要求成本统计时，才按 [codebuddy-delegate](./skills/codebuddy-delegate/SKILL.md) 启用受支持的成本输出。缺失字段标未知、不推算价格；成本采集失败不重新调用模型、不影响业务结论。
+
+| 需求 | 对话示例 |
+| --- | --- |
+| SD 查询附带成本统计 | `$SD 只读统计近 7 天各状态订单数；另附成本简报` |
+| PLE 交付附带成本统计 | `$PLE 修改筛选接口后独立验收；交付时附成本简报` |
+
+成本简报可在 SD 交付正文或 PLE 检查点的可选成本表中给出，均以独立会话最新有效值为准。
 
 ## 收录技能
 
@@ -52,23 +90,45 @@ cp -r ./agent-skills/skills/* ~/.gemini/config/skills/
 
 将技能目录复制到目标项目的 `.agents/skills/`。使用 CodeBuddy 后端时，一并安装 `codebuddy-delegate`。先运行 `codebuddy --version` 和 `codebuddy --help` 检查安装与版本，并确认账户已登录、模型可用。`SD` 和 `PLE` 默认使用 CodeBuddy，也可在请求中指定其他具备等效权限的子 Agent。
 
+### Codex CLI 安装
+
+Codex 技能位置：用户级 `~/.agents/skills/`、项目级 `.agents/skills/`；若 `~/.codex/skills/` 下已有能被 CLI 识别的副本，避免重复安装。安装后用 `/skills` 确认已加载，再按上节的 `$SD`、`$PLE`、`$PP`、`$VR`、`$codebuddy-delegate` 调用。这里只描述安装位置，不修改任何实际配置，也不改动技能名称。
+
 ## 启用数据库查询（SD 查询模式）
 
-前提：本机已配置**只读**数据库 MCP 服务（只读账号或仅暴露查询工具），且 CodeBuddy 可通过 `--mcp-config` 加载。Skill 本身不含任何服务名或路径，建议把以下内容固化为个人全局规则或记忆（如 Antigravity 的 `/learn`），让 Agent 每次对话都能直接取得配置并自动走 SD：
+前提：本机已配置**只读**数据库 MCP 服务（只读账号或仅暴露查询工具），且 CodeBuddy 可通过 `--mcp-config` 加载。**先遵循宿主及项目的数据访问规则：宿主要求用 `database-query` 时优先使用它**；核对宿主注册名、环境与项目映射，区分宿主注册名与 CodeBuddy 已授权配置文件两个概念。连接断开或缺失先诊断并按原配置修复，不创建重复连接。本仓库示例一律占位符，不含真实项目、库名、连接串或个人配置路径。
+
+是否委派由规则与用户授权决定，与 [SD 查询模式](./skills/SD/SKILL.md) 第 4 节一致：用户明确指定 CodeBuddy 且只读配置合规可用时正常委派给 SD；明确指定 CodeBuddy 但配置不可用时报告阻塞并询问，不猜测、不绕过；用户未限定执行方时，根据宿主/项目规则、现有配置与任务规模决定是否委派；仅宿主可查且规则允许、用户未限定执行方时，主 Agent 可直接查询并披露执行方与依据；用户禁止委派时不得委派。无法确认只读的服务禁止派发。可把以下**占位符**模板固化为个人全局规则或记忆（如 Antigravity 的 `/learn`），让 Agent 每次对话都能取得映射：
 
 ```markdown
-需要查询数据库时，按 SD 查询模式委派子 Agent 执行，主 Agent 不直接执行 SQL（单条简单查询除外）。
-数据库配置：
-- <库名>：MCP 配置文件 <只读DB配置路径>，服务名 <db-server>，查询工具 mcp__<db-server>__<query-tool>，环境 <开发/测试/生产>
+数据库查询优先遵循宿主/项目规则；宿主要求 database-query 时先使用它。
+宿主注册名：<db-server>；环境：<开发/测试/生产>；项目映射：<按项目规则填写>
+CodeBuddy 侧（仅在用户允许且配置已核实只读时使用）：MCP 配置文件 <只读DB配置路径>，服务名 <db-server>，查询工具 mcp__<db-server>__<query-tool>
 ```
 
-凭据只保留在 MCP 配置文件中，不要写进规则或记忆。
+**禁止提取或复制凭据**。凭据只保留在已授权的 MCP 配置或其引用的环境变量中，不要写进规则、记忆或仓库示例。查询规范（先确认方言、MySQL `LIMIT`、Oracle 11g `ROWNUM` 等）见 [SD 查询模式](./skills/SD/SKILL.md)。
+
+## 可选 AGENTS.md 路由模板
+
+以下模板仅作参考，按需复制到宿主的项目级 `AGENTS.md`；本仓库不创建或修改实际配置文件：
+
+```markdown
+# 技能路由（可选）
+
+- 用户要求小改动直接交给子 Agent、或要求读大量本地文件只返回结论：使用 `SD` 直接委派（`$SD`）。
+- 用户要求先出方案、审方案、再实施并独立验收：使用完整 `PLE` 流程（`$PLE`）。
+- 用户只要计划、明确不改代码：使用 `PP`（`$PP`）落盘 `plan.md`，交给交互式 CodeBuddy 执行。
+- 用户只要验收或返工提示：使用 `VR`（`$VR`），不直接改业务代码。
+- 用户明确要求由 CodeBuddy CLI 执行：按 `codebuddy-delegate`（`$codebuddy-delegate`）选择模型、角色与权限，不用宿主内置子 Agent 替代。
+- 普通代码分析、咨询和闲聊：不派发子 Agent，直接回答；仅当明确要求委派时再触发上述技能。
+- 数据库查询：宿主/项目规则优先；宿主要求 `database-query` 时先使用它。用户明确指定 CodeBuddy 且只读配置合规可用时正常走 `SD` 查询模式，配置不可用时报告阻塞；用户未限定执行方时按宿主规则、配置与任务规模决定是否委派；仅宿主可查且规则允许、用户未限定执行方时可主 Agent 直接查询并披露；用户禁止委派时不得委派；无法确认只读时禁止派发。禁止提取凭据或创建重复连接。
+```
 
 ## PLE 中断恢复
 
 CodeBuddy 会话目录被宿主沙箱拦截时，Agent 会申请仅该条命令在沙箱外运行，复审继续保持只读。审批被拒或无法发起时，工作流暂停并保留已有进度。
 
-启动时会给出检查点绝对路径。重新打开对话后，将这个路径交给 Agent。检查点和方案保存在宿主可跨会话访问的本地位置，业务目录保持独立。恢复时，Agent 先核对实际执行目录、Git 状态及已有证据，再从待完成步骤继续。若代码已实现且只剩补测，直接在原目录验收。若途中有相关改动，受影响的旧验证需要补跑。隔离 worktree 的结果及验收路径会在交付时列出。详见 [检查点规范](./skills/PLE/references/checkpoint.md)。
+启动时会给出检查点绝对路径。重新打开对话后，将这个路径交给 Agent。检查点和方案保存在宿主可跨会话访问的本地位置，业务目录保持独立。检查点记录角色、Session ID、执行目录、状态与已用轮次。恢复时，Agent 先核实原进程及现场，核对实际执行目录、Git 状态及已有证据，再接回结果或从待完成步骤补做；旧检查点缺字段时按公共委派规则安全恢复，禁止按 `.jsonl` 最近修改时间猜 ID，保留先前轮次与证据。若代码已实现且只剩补测，直接在原目录验收。若途中有相关改动，受影响的旧验证需要补跑。隔离 worktree 的结果及验收路径会在交付时列出。详见 [检查点规范](./skills/PLE/references/checkpoint.md)。
 
 ## License
 
